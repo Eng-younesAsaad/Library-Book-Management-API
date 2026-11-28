@@ -1,0 +1,170 @@
+{
+  "info": {
+    "name": "Library Book Management API",
+    "_postman_id": "b7f8c9a1-3d2e-4f5a-9b8c-1a2b3c4d5e6f",
+    "description": "Complete Postman collection for testing the Library Book Management REST API built with Express 5, TypeScript (ESM), and Zod.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        },
+        "description": "Verify that the API server is running and healthy."
+      }
+    },
+    {
+      "name": "1. GET All Books (200 OK)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/books",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books"]
+        },
+        "description": "Retrieve the complete list of books in the library."
+      }
+    },
+    {
+      "name": "2. GET Book by ID (200 OK)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/books/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books", "1"]
+        },
+        "description": "Retrieve a single book by its positive integer ID."
+      }
+    },
+    {
+      "name": "3. POST Create a New Book (201 Created)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Domain-Driven Design\",\n  \"author\": \"Eric Evans\",\n  \"genre\": \"Software Architecture\",\n  \"available\": true\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/books",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books"]
+        },
+        "description": "Add a new book to the library with Zod schema validation."
+      }
+    },
+    {
+      "name": "4. PATCH Partially Update a Book (200 OK)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"available\": false\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/books/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books", "1"]
+        },
+        "description": "Partially update an existing book's availability, title, author, or genre."
+      }
+    },
+    {
+      "name": "5. DELETE Book by ID (200 OK)",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/books/4",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books", "4"]
+        },
+        "description": "Delete a book from the library by ID."
+      }
+    },
+    {
+      "name": "6. [Error 400] POST Book with Invalid Payload",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"   \",\n  \"author\": \"\",\n  \"available\": \"yes\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/books",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books"]
+        },
+        "description": "Triggers a 400 Bad Request with structured field-level Zod validation errors."
+      }
+    },
+    {
+      "name": "7. [Error 400] PATCH Book with Empty Body",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/books/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books", "1"]
+        },
+        "description": "Triggers a 400 Bad Request because at least one field must be provided for PATCH."
+      }
+    },
+    {
+      "name": "8. [Error 404] GET Non-Existent Book ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/books/999",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "books", "999"]
+        },
+        "description": "Triggers a 404 Not Found error when the requested book ID does not exist."
+      }
+    }
+  ]
+}
