@@ -1,19 +1,28 @@
 {
   "name": "library-book-management-api",
   "version": "1.0.0",
-  "description": "A clean, layered RESTful API for managing library books built with Node.js, Express 5, TypeScript (ESM), and Zod.",
+  "description": "A clean, layered RESTful API for managing library books built with Node.js, Express 5, TypeScript (ESM), Prisma ORM, PostgreSQL, and Zod.",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:studio": "prisma studio",
+    "db:seed": "tsx prisma/seed.ts"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   },
   "keywords": [
     "express",
     "express5",
     "typescript",
+    "prisma",
+    "postgresql",
     "zod",
     "rest-api",
     "library",
@@ -22,6 +31,7 @@
   "author": "Younes Asaad",
   "license": "ISC",
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "zod": "^4.6.7"
@@ -29,6 +39,7 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
+    "prisma": "^6.19.3",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

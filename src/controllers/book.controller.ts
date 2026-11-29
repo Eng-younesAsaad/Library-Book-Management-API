@@ -7,8 +7,8 @@ import type {
 } from '../models/book.model.js';
 
 export class BookController {
-  public getAllBooks(_req: Request, res: Response): void {
-    const books = bookService.getAllBooks();
+  public async getAllBooks(_req: Request, res: Response): Promise<void> {
+    const books = await bookService.getAllBooks();
     res.status(200).json({
       success: true,
       count: books.length,
@@ -16,9 +16,9 @@ export class BookController {
     });
   }
 
-  public getBookById(req: Request, res: Response): void {
+  public async getBookById(req: Request, res: Response): Promise<void> {
     const id = Number(req.params.id);
-    const book = bookService.getBookById(id);
+    const book = await bookService.getBookById(id);
 
     if (!book) {
       throw new AppError(`Book with ID ${id} not found`, 404);
@@ -30,9 +30,9 @@ export class BookController {
     });
   }
 
-  public createBook(req: Request, res: Response): void {
+  public async createBook(req: Request, res: Response): Promise<void> {
     const payload = req.body as CreateBookInput;
-    const createdBook = bookService.createBook(payload);
+    const createdBook = await bookService.createBook(payload);
 
     res.status(201).json({
       success: true,
@@ -41,10 +41,10 @@ export class BookController {
     });
   }
 
-  public updateBook(req: Request, res: Response): void {
+  public async updateBook(req: Request, res: Response): Promise<void> {
     const id = Number(req.params.id);
     const payload = req.body as UpdateBookInput;
-    const updatedBook = bookService.updateBook(id, payload);
+    const updatedBook = await bookService.updateBook(id, payload);
 
     if (!updatedBook) {
       throw new AppError(`Book with ID ${id} not found`, 404);
@@ -57,9 +57,9 @@ export class BookController {
     });
   }
 
-  public deleteBook(req: Request, res: Response): void {
+  public async deleteBook(req: Request, res: Response): Promise<void> {
     const id = Number(req.params.id);
-    const deletedBook = bookService.deleteBook(id);
+    const deletedBook = await bookService.deleteBook(id);
 
     if (!deletedBook) {
       throw new AppError(`Book with ID ${id} not found`, 404);

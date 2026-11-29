@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
+import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
 
 export class AppError extends Error {
@@ -52,6 +53,24 @@ export const errorHandler = (
       error: 'Invalid JSON payload provided in request body',
     });
     return;
+  }
+
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2025') {
+      res.status(404).json({
+        success: false,
+        error: 'Requested book record not found',
+      });
+      return;
+    }
+
+    if (err.code === 'P2002') {
+      res.status(409).json({
+        success: false,
+        error: 'A record with the provided unique field already exists',
+      });
+      return;
+    }
   }
 
   if (err instanceof AppError) {

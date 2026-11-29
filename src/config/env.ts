@@ -11,6 +11,20 @@ const envSchema = z.object({
     .refine((val) => Number.isInteger(val) && val >= 1 && val <= 65535, {
       message: 'PORT must be a valid integer between 1 and 65535',
     }),
+  DATABASE_URL: z
+    .string({
+      message: 'DATABASE_URL is required in environment variables',
+    })
+    .trim()
+    .min(1, { message: 'DATABASE_URL cannot be empty' })
+    .refine(
+      (val) =>
+        val.startsWith('postgresql://') || val.startsWith('postgres://'),
+      {
+        message:
+          'DATABASE_URL must be a valid PostgreSQL connection string starting with postgresql:// or postgres://',
+      }
+    ),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
