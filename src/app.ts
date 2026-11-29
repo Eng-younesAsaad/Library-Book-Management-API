@@ -1,5 +1,6 @@
 import express, { type Application, type Request, type Response } from 'express';
 import { loggerMiddleware } from './middlewares/logger.middleware.js';
+import { authRoutes } from './routes/auth.routes.js';
 import { bookRoutes } from './routes/book.routes.js';
 import {
   errorHandler,
@@ -24,6 +25,7 @@ export const createApp = (): Application => {
   });
 
   // Mount API routes
+  app.use('/api/auth', authRoutes);
   app.use('/api/books', bookRoutes);
 
   // 404 Not Found handler for unmatched routes

@@ -1,6 +1,6 @@
-# 📚 Library Book Management API (Prisma ORM + PostgreSQL)
+# 📚 Library Book Management API (JWT Auth + RBAC + Prisma ORM + PostgreSQL)
 
-A production-structured RESTful API for managing library books, built with **Node.js**, **Express 5**, **TypeScript (ESM + Strict Mode)**, **Prisma ORM**, **PostgreSQL**, and **Zod** schema validation.
+A production-structured RESTful API for managing library books, built with **Node.js**, **Express 5**, **TypeScript (ESM + Strict Mode)**, **Prisma ORM**, **PostgreSQL**, **Zod** schema validation, **JWT Access & Refresh Token Rotation**, **bcrypt** password hashing, and **Role-Based Access Control (`USER` & `ADMIN`)**.
 
 ---
 
@@ -11,315 +11,179 @@ A production-structured RESTful API for managing library books, built with **Nod
 - **Language:** TypeScript (`strict: true`, `module: "NodeNext"`, `noUncheckedIndexedAccess: true`)
 - **Database:** PostgreSQL 16+ (with `docker-compose.yml` included)
 - **ORM:** Prisma ORM (`@prisma/client`, `prisma migrate`, `prisma/seed.ts`)
-- **Validation:** Zod (Startup `PORT` & `DATABASE_URL` validation + request body & parameter validation)
+- **Authentication & Security:**
+  - `bcryptjs` (10 salt rounds password hashing; `passwordHash` is never exposed in API responses)
+  - `jsonwebtoken` (Short-lived Access Tokens + database-persisted, SHA-256 hashed, rotatable & revocable Refresh Tokens)
+  - Role-Based Access Control (`Role.USER` and `Role.ADMIN`)
+- **Validation:** Zod (Startup environment validation + request body & parameter validation)
 - **Configuration:** `dotenv`
-- **Dev Runner:** `tsx` (Fast TypeScript execution with watch mode)
 
 ---
 
 ## 🏗️ Architecture & Folder Structure
 
-The project follows a clean, layered **Routes → Controllers → Services → Prisma ORM (PostgreSQL)** architecture to enforce strict separation of concerns while preserving a consistent REST API contract:
+The project follows a clean, layered **Routes → Middlewares (Auth/RBAC/Zod) → Controllers → Services → Prisma ORM (PostgreSQL)** architecture:
 
 ```text
 Library-Book-Management-API/
 ├── prisma/
 │   ├── migrations/
-│   │   └── 20261129143954_init/
-│   │       └── migration.sql       # Initial PostgreSQL table creation migration (books table)
-│   ├── schema.prisma               # Prisma schema defining PostgreSQL datasource & Book model
-│   └── seed.ts                     # Idempotent database seeding script (4 initial books)
+│   │   ├── 20261129143954_init/                  # Initial books table migration
+│   │   └── 20261129144517_add_auth_and_roles/    # Role enum, users, and refresh_tokens migration
+│   ├── schema.prisma                             # Prisma schema (Book, User, RefreshToken, Role)
+│   └── seed.ts                                   # Idempotent seed for ADMIN, USER, and initial books
 ├── src/
 │   ├── config/
-│   │   └── env.ts                  # Loads dotenv and validates PORT & DATABASE_URL via Zod on startup
+│   │   └── env.ts                                # Validates PORT, DATABASE_URL, and JWT_* secrets via Zod
 │   ├── lib/
-│   │   └── prisma.ts               # Singleton PrismaClient instance with graceful SIGINT/SIGTERM shutdown
+│   │   └── prisma.ts                             # Singleton PrismaClient with graceful shutdown
+│   ├── types/
+│   │   └── express.d.ts                          # Strict Express.Request augmentation for req.user
 │   ├── models/
-│   │   └── book.model.ts           # TypeScript interfaces for Book, CreateBookInput, UpdateBookInput
+│   │   └── book.model.ts                         # TypeScript interfaces for Book DTOs
 │   ├── validators/
-│   │   └── book.validator.ts       # Zod schemas for POST body, PATCH partial body, and :id params
+│   │   ├── auth.validator.ts                     # Zod schemas for register, login, refresh/logout
+│   │   └── book.validator.ts                     # Zod schemas for POST body, PATCH body, and :id params
 │   ├── services/
-│   │   └── book.service.ts         # Async CRUD operations backed by PostgreSQL via Prisma ORM
+│   │   ├── auth.service.ts                       # bcrypt hashing, JWT signing, SHA-256 refresh rotation
+│   │   └── book.service.ts                       # Async book CRUD backed by PostgreSQL via Prisma
 │   ├── controllers/
-│   │   └── book.controller.ts      # Async HTTP request/response handlers delegating to BookService
+│   │   ├── auth.controller.ts                    # HTTP handlers for /api/auth/*
+│   │   └── book.controller.ts                    # HTTP handlers for /api/books/*
 │   ├── routes/
-│   │   └── book.routes.ts          # Express Router mounting the 5 CRUD endpoints under /api/books
+│   │   ├── auth.routes.ts                        # Express Router for /api/auth
+│   │   └── book.routes.ts                        # Protected Express Router for /api/books (RBAC matrix)
 │   ├── middlewares/
-│   │   ├── logger.middleware.ts    # Request logging middleware ([ISO-timestamp] METHOD URL)
-│   │   ├── validate.middleware.ts  # Reusable Zod validation middleware for req.body & req.params
-│   │   └── error.middleware.ts     # Custom AppError, Prisma error mapping (P2025/P2002), 404 & 500 handler
-│   ├── app.ts                      # Express 5 application factory and middleware pipeline
-│   └── index.ts                    # Application entry point
-├── docker-compose.yml              # PostgreSQL 16 container configuration (library_db)
-├── .env.example                    # Example environment variables (PORT & DATABASE_URL)
-├── .gitignore                      # Ignores node_modules/, dist/, .env, logs
-├── package.json                    # Dependencies and npm scripts (including Prisma & seed scripts)
-├── postman_collection.json         # Ready-to-import Postman collection (CRUD + 400/404 test cases)
-├── tsconfig.json                   # Strict TypeScript ESM configuration
-└── README.md                       # Project documentation
+│   │   ├── auth.middleware.ts                    # authenticate (JWT Bearer) & authorize (...allowedRoles)
+│   │   ├── logger.middleware.ts                  # Request logging ([ISO-timestamp] METHOD URL)
+│   │   ├── validate.middleware.ts                # Reusable Zod validation middleware
+│   │   └── error.middleware.ts                   # Centralized error handler (400, 401, 403, 404, 409, 500)
+│   ├── app.ts                                    # Express 5 application factory
+│   └── index.ts                                  # Server entry point
+├── docker-compose.yml                            # PostgreSQL 16 container configuration (library_db)
+├── .env.example                                  # Template environment variables
+├── postman_collection.json                       # Organized Auth & Books (Protected) Postman collection
+├── package.json                                  # Dependencies and npm scripts
+└── tsconfig.json                                 # Strict TypeScript ESM configuration
 ```
-
-### Layered Responsibility Breakdown
-1. **Routes (`src/routes/book.routes.ts`)**: Define URL paths, HTTP verbs, and attach Zod validation middlewares before forwarding requests to the controller.
-2. **Controllers (`src/controllers/book.controller.ts`)**: `await` async service calls, format HTTP status codes (`200`, `201`), and throw `AppError(404)` when a requested book ID does not exist.
-3. **Services (`src/services/book.service.ts`)**: Encapsulate all database queries (`prisma.book.findMany`, `findUnique`, `create`, `update`, `delete`) completely decoupled from Express `req`/`res` objects.
-4. **Prisma Singleton (`src/lib/prisma.ts`)**: Manages a single shared `PrismaClient` connection pool and disconnects cleanly on `SIGINT` / `SIGTERM`.
 
 ---
 
-## ⚙️ Setup, Database Migration & Run Instructions
+## 🔐 Security Architecture (JWT + Refresh Token Rotation + RBAC)
 
-### 1. Clone the repository & install dependencies
+1. **Password Security (`bcryptjs`):**
+   - Passwords must be at least 8 characters and are hashed with `bcrypt.hash(password, 10)` before saving to PostgreSQL (`users.passwordHash`).
+   - Public registration (`POST /api/auth/register`) **always** assigns `role: Role.USER` to prevent privilege escalation.
+   - `passwordHash` is stripped from all service outputs and never returned in any API response.
+2. **Dual-Token JWT Strategy (`jsonwebtoken` + SHA-256 DB Persistence):**
+   - **Access Token (`JWT_ACCESS_SECRET`, default `15m`):** Contains `{ sub: userId, email, role }`. Sent in `Authorization: Bearer <accessToken>`.
+   - **Refresh Token (`JWT_REFRESH_SECRET`, default `7d`):** Contains `{ sub: userId, jti: UUID }`. Only its **SHA-256 hash** (`tokenHash`) is stored in the `refresh_tokens` table with `expiresAt` and `revoked` flags.
+   - **Refresh Token Rotation (`POST /api/auth/refresh`):** Verifies the refresh token signature and checks the DB record (`!revoked && expiresAt > now`). Immediately revokes the used refresh token (`revoked: true`) and issues a fresh `accessToken` + newly stored `refreshToken`.
+   - **Token Revocation (`POST /api/auth/logout`):** Marks the refresh token record as `revoked: true` in PostgreSQL so it can never be reused.
+3. **Role-Based Access Control (`src/middlewares/auth.middleware.ts`):**
+   - `authenticate`: Validates the `Authorization: Bearer <token>` header and attaches `req.user = { userId, email, role }` (`401 Unauthorized` if missing, invalid, or expired).
+   - `authorize(...allowedRoles)`: Verifies `allowedRoles.includes(req.user.role)` (`403 Forbidden` if insufficient permissions).
+
+---
+
+## ⚙️ Setup, Database Migration & Seed Instructions
+
+### 1. Install dependencies
 ```bash
-git clone https://github.com/Eng-younesAsaad/Library-Book-Management-API.git
-cd Library-Book-Management-API
 npm install
 ```
 
-### 2. Start PostgreSQL
-You can use either **Docker Compose** (included in `docker-compose.yml`) or a local **PostgreSQL** instance:
+### 2. Start PostgreSQL & configure `.env`
 ```bash
-# Option A: Start PostgreSQL 16 via Docker Compose
 docker compose up -d
-```
-
-### 3. Configure environment variables
-Copy `.env.example` to `.env`:
-```bash
 cp .env.example .env
 ```
-Example `.env` content:
+Required `.env` variables (validated on startup by `src/config/env.ts`):
 ```env
 PORT=3000
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/library_db?schema=public"
+JWT_ACCESS_SECRET="replace_with_at_least_32_characters_long_access_secret_key"
+JWT_REFRESH_SECRET="replace_with_at_least_32_characters_long_refresh_secret_key"
+JWT_ACCESS_EXPIRES_IN="15m"
+JWT_REFRESH_EXPIRES_IN="7d"
 ```
-> **Startup Validation:** `src/config/env.ts` validates both `PORT` (`1`–`65535`) and `DATABASE_URL` (`postgresql://...` or `postgres://...`) using Zod before the server starts. If either variable is missing or invalid, the process logs a clear error message and exits immediately with code `1`.
 
-### 4. Run Prisma Migrations, Generate Client & Seed Data
+### 3. Run Prisma Migrations, Generate Client & Seed Accounts
 ```bash
-# Apply migrations and create the PostgreSQL "books" table
-npx prisma migrate dev --name init
-
-# Generate the TypeScript Prisma Client
+npx prisma migrate dev
 npx prisma generate
-
-# Seed the database with initial sample books (idempotent)
 npm run db:seed
 ```
 
-### 5. Available `npm` Scripts
+### 🔑 Seeded Default Accounts (`npm run db:seed`)
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts the development server with hot-reload using `tsx watch` |
-| `npm run typecheck` | Runs strict TypeScript type checking (`tsc --noEmit`) |
-| `npm run build` | Compiles TypeScript from `src/` to JavaScript in `dist/` |
-| `npm start` | Runs the compiled production build (`node dist/index.js`) |
-| `npm run prisma:generate` | Generates the Prisma Client (`prisma generate`) |
-| `npm run prisma:migrate` | Creates and applies database migrations (`prisma migrate dev`) |
-| `npm run prisma:studio` | Opens Prisma Studio GUI to inspect PostgreSQL data |
-| `npm run db:seed` | Seeds initial books into PostgreSQL (`tsx prisma/seed.ts`) |
+| Role | Email | Password | Permissions |
+| :--- | :--- | :--- | :--- |
+| **`ADMIN`** | `admin@library.com` | `Admin123!` | Full CRUD access on `/api/books` (`GET`, `POST`, `PATCH`, `DELETE`) |
+| **`USER`** | `user@library.com` | `User123!` | Read-only access on `/api/books` (`GET /api/books`, `GET /api/books/:id`) |
 
 ---
 
-## 🗄️ Prisma Schema & Data Model (`Book`)
+## 🔌 API Endpoint Reference & Permission Matrix
 
-### Prisma Model (`prisma/schema.prisma`)
-```prisma
-model Book {
-  id        Int     @id @default(autoincrement())
-  title     String
-  author    String
-  genre     String
-  available Boolean @default(true)
+### Authentication Endpoints (`/api/auth`)
 
-  @@map("books")
-}
-```
+| Method | Endpoint | Auth Required | Description | Status Codes |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Public | Register a new `USER` account and return user + tokens | `201`, `400`, `409` |
+| `POST` | `/api/auth/login` | Public | Authenticate email/password and issue access & refresh tokens | `200`, `400`, `401` |
+| `POST` | `/api/auth/refresh` | Public (Refresh Token) | Verify & rotate refresh token; return new access & refresh tokens | `200`, `400`, `401` |
+| `POST` | `/api/auth/logout` | Public (Refresh Token) | Revoke the provided refresh token in PostgreSQL | `200`, `400`, `401` |
+| `GET` | `/api/auth/me` | Bearer Access Token | Return currently authenticated user's profile | `200`, `401`, `404` |
 
-### TypeScript Interface (`src/models/book.model.ts`)
-```typescript
-export interface Book {
-  id: number;
-  title: string;
-  author: string;
-  genre: string;
-  available: boolean;
-}
-```
+### Books Endpoints (`/api/books`) — Strict RBAC Matrix
+
+| Endpoint | `ADMIN` | `USER` | Guest (No Token) |
+| :--- | :--- | :--- | :--- |
+| `GET /api/books` | ✅ Allowed (`200 OK`) | ✅ Allowed (`200 OK`) | ❌ `401 Unauthorized` |
+| `GET /api/books/:id` | ✅ Allowed (`200 OK` / `404`) | ✅ Allowed (`200 OK` / `404`) | ❌ `401 Unauthorized` |
+| `POST /api/books` | ✅ Allowed (`201 Created`) | 🚫 `403 Forbidden` | ❌ `401 Unauthorized` |
+| `PATCH /api/books/:id` | ✅ Allowed (`200 OK`) | 🚫 `403 Forbidden` | ❌ `401 Unauthorized` |
+| `DELETE /api/books/:id` | ✅ Allowed (`200 OK`) | 🚫 `403 Forbidden` | ❌ `401 Unauthorized` |
 
 ---
 
-## 🔌 REST API Endpoints (Preserved Contract)
+## ✅ Verification & End-to-End Security Test Summary
 
-Base URL: `http://localhost:3000`
+All authentication, token rotation, RBAC authorization, and persistence checks were verified against PostgreSQL:
 
-| # | Method | Endpoint | Description | Success Status | Error Statuses |
-| :- | :--- | :--- | :--- | :--- | :--- |
-| 0 | `GET` | `/health` | Server health check | `200 OK` | — |
-| 1 | `GET` | `/api/books` | Retrieve all books from PostgreSQL (`ORDER BY id ASC`) | `200 OK` | `500` |
-| 2 | `GET` | `/api/books/:id` | Retrieve a single book by ID from PostgreSQL | `200 OK` | `400`, `404` |
-| 3 | `POST` | `/api/books` | Create and persist a new book in PostgreSQL | `201 Created` | `400` |
-| 4 | `PATCH` | `/api/books/:id` | Partially update an existing book in PostgreSQL | `200 OK` | `400`, `404` |
-| 5 | `DELETE` | `/api/books/:id` | Delete a book by ID from PostgreSQL | `200 OK` | `400`, `404` |
-
----
-
-### 1. `GET /api/books` — List All Books
-**Response (`200 OK`):**
-```json
-{
-  "success": true,
-  "count": 4,
-  "data": [
-    {
-      "id": 1,
-      "title": "Clean Code",
-      "author": "Robert C. Martin",
-      "genre": "Software Engineering",
-      "available": true
-    },
-    {
-      "id": 2,
-      "title": "The Pragmatic Programmer",
-      "author": "Andrew Hunt & David Thomas",
-      "genre": "Software Engineering",
-      "available": true
-    }
-  ]
-}
-```
-
-### 2. `GET /api/books/:id` — Get a Single Book
-**Response (`200 OK`):**
-```json
-{
-  "success": true,
-  "data": {
-    "id": 1,
-    "title": "Clean Code",
-    "author": "Robert C. Martin",
-    "genre": "Software Engineering",
-    "available": true
-  }
-}
-```
-
-### 3. `POST /api/books` — Add a New Book
-**Request Body:**
-```json
-{
-  "title": "Domain-Driven Design",
-  "author": "Eric Evans",
-  "genre": "Software Architecture",
-  "available": true
-}
-```
-*(Note: `available` is optional and defaults to `true` if omitted).*
-
-**Response (`201 Created`):**
-```json
-{
-  "success": true,
-  "message": "Book created successfully",
-  "data": {
-    "id": 5,
-    "title": "Domain-Driven Design",
-    "author": "Eric Evans",
-    "genre": "Software Architecture",
-    "available": true
-  }
-}
-```
-
-### 4. `PATCH /api/books/:id` — Update a Book's Details or Availability
-**Request Body (Partial Update):**
-```json
-{
-  "available": false
-}
-```
-**Response (`200 OK`):**
-```json
-{
-  "success": true,
-  "message": "Book updated successfully",
-  "data": {
-    "id": 5,
-    "title": "Domain-Driven Design",
-    "author": "Eric Evans",
-    "genre": "Software Architecture",
-    "available": false
-  }
-}
-```
-
-### 5. `DELETE /api/books/:id` — Delete a Book
-**Response (`200 OK`):**
-```json
-{
-  "success": true,
-  "message": "Book with ID 5 deleted successfully",
-  "data": {
-    "id": 5,
-    "title": "Domain-Driven Design",
-    "author": "Eric Evans",
-    "genre": "Software Architecture",
-    "available": false
-  }
-}
-```
-
----
-
-## ⚠️ Error Handling & Status Codes
-
-All validation, routing, Prisma database, and runtime errors flow into the centralized error handler (`src/middlewares/error.middleware.ts`):
-
-- **`400 Bad Request` (`ZodError` / `SyntaxError`)**: Returns structured field-level validation issues or invalid JSON errors.
-- **`404 Not Found` (`AppError(404)` / Prisma `P2025`)**: Returned when a book ID or route does not exist.
-- **`409 Conflict` (Prisma `P2002`)**: Returned on unique constraint violations.
-- **`500 Internal Server Error`**: Fallback for unexpected runtime exceptions.
-
----
-
-## ✅ Verification & Data Persistence Test Summary
-
-All requirements were verified end-to-end against a running PostgreSQL instance:
-
-| Check | Command / Action | Result |
+| Test Suite | Verified Scenario | Result |
 | :--- | :--- | :--- |
-| **Strict TypeCheck** | `npm run typecheck` (`tsc --noEmit`) | ✅ Passed (`0` errors) |
-| **Production Build** | `npm run build` (`tsc`) | ✅ Passed (`dist/` generated cleanly) |
-| **Database Migration** | `npx prisma migrate dev --name init` | ✅ Applied migration `20261129143954_init` |
-| **Database Seed** | `npm run db:seed` | ✅ Seeded 4 initial books idempotently |
-| **CRUD & Error Verification** | `GET /api/books`, `GET /api/books/:id`, `POST /api/books`, `PATCH /api/books/:id`, `DELETE /api/books/:id`, invalid `POST`/`PATCH` (`400`), missing ID (`404`) | ✅ All returned exact status codes (`200`, `201`, `400`, `404`) and JSON payloads |
-| **Cross-Restart Data Persistence** | 1. Created `"Database Internals"` via `POST /api/books` (`201 Created`, `id: 6`) on Server Instance #1.<br>2. Terminated Server Instance #1 completely.<br>3. Started new Server Instance #2.<br>4. Queried `GET /api/books/6` and `GET /api/books`. | ✅ Book `id: 6` (`"Database Internals"` by Alex Petrov) was returned with `200 OK` after full server stop and restart |
+| **TypeCheck & Build** | `npm run typecheck` & `npm run build` under TypeScript strict mode | ✅ `0` errors |
+| **Auth Lifecycle** | `POST /api/auth/register` (`201`, assigns `USER`), duplicate register (`409`), `POST /api/auth/login` (`200`), invalid password (`401`), `GET /api/auth/me` (`200`), `POST /api/auth/refresh` (`200` + old token revoked), `POST /api/auth/logout` (`200`), reuse revoked refresh token (`401`) | ✅ All passed |
+| **Guest Protection (`401`)** | `GET /api/books`, `GET /api/books/1`, `POST /api/books`, `PATCH /api/books/1`, `DELETE /api/books/1` without Bearer token | ✅ All 5 returned `401 Unauthorized` |
+| **`USER` Role Matrix** | Logged in as `user@library.com`: `GET /api/books` (`200`) and `GET /api/books/1` (`200`); `POST /api/books` (`403`), `PATCH /api/books/1` (`403`), `DELETE /api/books/1` (`403`) | ✅ Read allowed (`200`), writes blocked (`403 Forbidden`) |
+| **`ADMIN` Role Matrix** | Logged in as `admin@library.com`: `GET /api/books` (`200`), `GET /api/books/1` (`200`), `POST /api/books` (`201`), `PATCH /api/books/:id` (`200`), `DELETE /api/books/:id` (`200`) | ✅ Full CRUD succeeded & persisted in PostgreSQL |
 
 ---
 
-## 🧪 Testing with Postman
+## 🧪 Testing with Postman (`postman_collection.json`)
 
-A complete Postman collection is included in the repository root: **`postman_collection.json`**.
-
-1. Open **Postman** and click **Import** → select `postman_collection.json`.
-2. Ensure PostgreSQL is running and start the API server (`npm run dev`).
-3. Run all requests in the **"Library Book Management API"** collection (`0. Health Check` through `8. [Error 404] GET Non-Existent Book ID`).
+1. Import **`postman_collection.json`** into Postman.
+2. Open the **`Auth`** folder:
+   - Run **`2. POST Login as Seeded USER`** or **`3. POST Login as Seeded ADMIN`**.
+   - The built-in Postman test script automatically saves `accessToken` and `refreshToken` into the `{{accessToken}}` and `{{refreshToken}}` collection variables.
+3. Open the **`Books (Protected)`** folder:
+   - All requests automatically attach `Authorization: Bearer {{accessToken}}`.
+   - Test positive CRUD operations as `ADMIN`, read-only access and `403 Forbidden` write blocks as `USER`, and `401 Unauthorized` without a token.
 
 ---
 
 ## 🤖 AI Usage & Verification Documentation
 
-In compliance with the assignment requirements for using AI tools effectively while understanding and verifying every layer:
+1. **Prisma Auth Schema (`User`, `RefreshToken`, `Role`) & Seed Script:**
+   - **AI Assistance:** Used the Antigravity IDE agent to extend `prisma/schema.prisma` with the `Role` enum (`USER`, `ADMIN`), `User` model, and `RefreshToken` model (`onDelete: Cascade`), and updated `prisma/seed.ts` to idempotently upsert `admin@library.com` (`ADMIN`) and `user@library.com` (`USER`) with bcrypt-hashed passwords.
+   - **Developer Verification:** Reviewed the generated SQL migration (`add_auth_and_roles`) to confirm `UNIQUE` constraints on `users.email` and `refresh_tokens.tokenHash` and foreign key cascade rules.
 
-1. **Prisma Schema Definition & Migration Generation:**
-   - **AI Assistance:** Used the Antigravity IDE agent to design `prisma/schema.prisma` with the `Book` model (`id`, `title`, `author`, `genre`, `available`) mapped to the PostgreSQL `books` table (`@@map("books")`), create `docker-compose.yml`, and write the idempotent `prisma/seed.ts` script.
-   - **Developer Verification:** Inspected the generated SQL in `prisma/migrations/20261129143954_init/migration.sql` to confirm column types (`SERIAL PRIMARY KEY`, `TEXT NOT NULL`, `BOOLEAN NOT NULL DEFAULT true`) and verified that `npx prisma generate` and `npm run db:seed` executed cleanly.
+2. **JWT Access/Refresh Token Rotation & RBAC Middlewares:**
+   - **AI Assistance:** Assisted in implementing `AuthService` (`src/services/auth.service.ts`) with `bcryptjs` password hashing, JWT signing, SHA-256 hashed refresh token persistence/rotation/revocation, strict Express `req.user` typing (`src/types/express.d.ts`), and the `authenticate` / `authorize` middlewares (`src/middlewares/auth.middleware.ts`).
+   - **Developer Verification:** Verified that public registration hardcodes `Role.USER`, `passwordHash` is never returned in any endpoint, and reused/logged-out refresh tokens are rejected with `401 Unauthorized`.
 
-2. **Refactoring Service & Controller Layers from In-Memory to Prisma ORM:**
-   - **AI Assistance:** Assisted in creating the singleton Prisma client (`src/lib/prisma.ts`) with `SIGINT`/`SIGTERM` cleanup hooks and refactoring `BookService` (`src/services/book.service.ts`) from an in-memory array to asynchronous Prisma queries (`findMany`, `findUnique`, `create`, `update`, `delete`) and updating `BookController` (`src/controllers/book.controller.ts`) to `await` service calls.
-   - **Developer Verification:** Reviewed every method in `BookService` and `BookController` to ensure the API contract (URL paths, request validation schemas, response JSON envelopes, and status codes `200`/`201`/`400`/`404`) remained 100% identical to the v1 specification.
-
-3. **Environment Validation, Error Handling & Persistence Verification:**
-   - **AI Assistance:** Helped extend `src/config/env.ts` to validate `DATABASE_URL` with Zod on startup and updated `src/middlewares/error.middleware.ts` to handle `Prisma.PrismaClientKnownRequestError` (`P2025` → `404`, `P2002` → `409`).
-   - **Developer Verification:** Executed `npm run typecheck`, `npm run build`, automated CRUD + error assertions, and a multi-process server restart test verifying that books created via `POST /api/books` persist in PostgreSQL after stopping and restarting the Node.js server.
+3. **RBAC Route Protection & End-to-End Verification:**
+   - **AI Assistance:** Applied `authenticate` and `authorize` to `src/routes/book.routes.ts` and updated `postman_collection.json` with automatic token-capture scripts.
+   - **Developer Verification:** Ran `npm run typecheck`, `npm run build`, and an automated test suite verifying every cell of the `ADMIN` / `USER` / `Guest` permission matrix across all 5 `/api/books` endpoints and all 5 `/api/auth` endpoints.

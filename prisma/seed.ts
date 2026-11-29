@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+import { PrismaClient, Role } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -30,12 +31,48 @@ const initialBooks = [
 ];
 
 async function main(): Promise<void> {
-  console.log('🌱 Seeding PostgreSQL database with initial books...');
+  console.log('🌱 Seeding PostgreSQL database with default users and initial books...');
 
-  const existingCount = await prisma.book.count();
-  if (existingCount > 0) {
+  const adminPasswordHash = await bcrypt.hash('Admin123!', 10);
+  const userPasswordHash = await bcrypt.hash('User123!', 10);
+
+  const admin = await prisma.user.upsert({
+    where: { email: 'admin@library.com' },
+    update: {
+      name: 'Library Admin',
+      passwordHash: adminPasswordHash,
+      role: Role.ADMIN,
+    },
+    create: {
+      name: 'Library Admin',
+      email: 'admin@library.com',
+      passwordHash: adminPasswordHash,
+      role: Role.ADMIN,
+    },
+  });
+
+  const user = await prisma.user.upsert({
+    where: { email: 'user@library.com' },
+    update: {
+      name: 'Library Member',
+      passwordHash: userPasswordHash,
+      role: Role.USER,
+    },
+    create: {
+      name: 'Library Member',
+      email: 'user@library.com',
+      passwordHash: userPasswordHash,
+      role: Role.USER,
+    },
+  });
+
+  console.log(`✅ Upserted ADMIN user: ${admin.email} (role: ${admin.role})`);
+  console.log(`✅ Upserted USER account: ${user.email} (role: ${user.role})`);
+
+  const existingBookCount = await prisma.book.count();
+  if (existingBookCount > 0) {
     console.log(
-      `ℹ️ Database already contains ${existingCount} book(s). Skipping duplicate seed.`
+      `ℹ️ Database already contains ${existingBookCount} book(s). Skipping duplicate book seed.`
     );
     return;
   }
